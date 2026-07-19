@@ -17,6 +17,9 @@ export class Message {
   @Prop()
   type: string;
   
+  @Prop({default: 1})
+  currentVersion: number;
+  
   @Prop({nullable: true})
   fullPath: string;
   

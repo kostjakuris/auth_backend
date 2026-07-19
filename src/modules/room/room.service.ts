@@ -21,9 +21,10 @@ export class RoomService {
   async getAllRooms(id: number) {
     const joinedRooms = await this.roomRepository.createQueryBuilder('room').innerJoin('room.users', 'filterUser',
       'filterUser.id = :userId', {userId: id}
-    ).leftJoin('room.users', 'user').addSelect(['user.id', 'user.username']).getManyAndCount();
+    ).leftJoin('room.users', 'user').addSelect(['user.id', 'user.username']).getMany();
     const allRooms: AllRooms[] = [];
-    for (const room of joinedRooms[0]) {
+    // TODO
+    for (const room of joinedRooms) {
       const lastMessage = await this.messageModel.find({roomId: room.id}).sort({createdAt: -1}).limit(1);
       const chatLastMessage: any = lastMessage[0] ?? null;
       allRooms.push(

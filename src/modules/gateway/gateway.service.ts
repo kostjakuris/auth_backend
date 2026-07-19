@@ -1,7 +1,13 @@
 import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { MessageService } from '../messages/message.service';
-import { CreateMessageDto, DeleteMessageDto, EditMessageDto, KickUserDto } from '../messages/dto/message.dto';
+import {
+  ChangeCurrentVersionMessageDto,
+  CreateMessageDto,
+  DeleteMessageDto,
+  EditMessageDto,
+  KickUserDto
+} from '../messages/dto/message.dto';
 import { RoomService } from '../room/room.service';
 import { InjectModel } from '@nestjs/mongoose';
 import { Message, MessageDocument } from '../../entities/message.schema';
@@ -55,17 +61,20 @@ export class GatewayService {
   @SubscribeMessage('editMessage')
   async editMessage(@MessageBody() body: EditMessageDto) {
     const message: any = await this.messageService.updateMessage(body.currentMessageId, body.messageUserId,
-      body.content,
-      body.userId, body.ownerId
+      body.content, body.userId, body.ownerId, body.type, body.fileSize, body.fullPath, body.fileName
     );
     const lastMessage = await this.messageModel.find({roomId: body.roomId}).sort({createdAt: -1}).limit(1);
-    
+
     if (message) {
       this.server.to(body.roomName).emit('getUpdatedMessage', {
         userId: body.userId,
         _id: message._id,
         username: body.username,
         message: body.content,
+        fileName: message.fileName ?? null,
+        fileSize: message.fileSize ?? null,
+        fullPath: message.fullPath ?? null,
+        type: message.type ?? null,
         isUpdated: message.isUpdated,
         updatedAt: message.updatedAt
       });
@@ -136,6 +145,26 @@ export class GatewayService {
         message: lastMessage[0].message,
         fileName: lastMessage[0].fileName,
         type: lastMessage[0].type
+      });
+    }
+  }
+  
+  @SubscribeMessage('changeMessageVersion')
+  async changeMessageVersion(@MessageBody() body: ChangeCurrentVersionMessageDto) {
+    const updatedMessage: any = await this.messageService.changeCurrentVersionMessage(body.messageId, body.message,
+      body.userId, body.type, body.fileSize, body.fullPath, body.fileName
+    );
+    if (updatedMessage) {
+      this.server.to(body.roomName).emit('getUpdatedMessage', {
+        userId: body.userId,
+        _id: updatedMessage._id,
+        message: body.message,
+        fileName: updatedMessage.fileName ?? null,
+        fileSize: updatedMessage.fileSize ?? null,
+        fullPath: updatedMessage.fullPath ?? null,
+        type: updatedMessage.type ?? null,
+        isUpdated: updatedMessage.isUpdated,
+        updatedAt: updatedMessage.updatedAt
       });
     }
   }

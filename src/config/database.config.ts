@@ -8,5 +8,5 @@ export default registerAs('database', (): TypeOrmModuleOptions => ({
   ssl: {rejectUnauthorized: false},
   logging: false,
   autoLoadEntities: true,
-  synchronize: true,
+  // synchronize: true,
 }));
