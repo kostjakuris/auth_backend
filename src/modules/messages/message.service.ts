@@ -80,7 +80,11 @@ export class MessageService {
   
   async deleteMessage(id: string, messageUserId: string, ownerId: number, userId: number) {
     if (userId === Number(messageUserId) || userId === ownerId) {
-      return this.messageModel.findByIdAndDelete({_id: id}, {new: true});
+      const [, deletedMessage] = await Promise.all([
+        this.messageVersionModel.deleteMany({messageId: id}),
+        this.messageModel.findByIdAndDelete(id)
+      ]);
+      return deletedMessage;
     }
     throw new ForbiddenException(`You don't have any permissions to delete this message`);
   }

@@ -50,7 +50,7 @@ export class RoomController {
   getOrCreateDirectRoom(@Req() request: Request, @Body() directRoomDto: DirectRoomDto) {
     return this.roomService.getOrCreateDirectRoom((request as any).user.id, directRoomDto.targetUserId);
   }
-
+  
   @Post('/create')
   @UsePipes(ValidationPipe)
   @UseGuards(JwtAuthGuard)
@@ -71,6 +71,6 @@ export class RoomController {
   @UsePipes(ValidationPipe)
   @UseGuards(JwtAuthGuard)
   deleteRoom(@Req() request: Request, @Body() deleteRoomDto: DeleteRoomDto) {
-    return this.roomService.deleteRoom(request, deleteRoomDto.id, deleteRoomDto.ownerId);
+    return this.roomService.deleteRoom(request, deleteRoomDto.id, deleteRoomDto.ownerId, deleteRoomDto.roomType);
   }
 }

@@ -1,4 +1,11 @@
-import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
+import {
+  ConnectedSocket,
+  MessageBody,
+  OnGatewayInit,
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer
+} from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { MessageService } from '../messages/message.service';
 import {
@@ -12,6 +19,7 @@ import { RoomService } from '../room/room.service';
 import { InjectModel } from '@nestjs/mongoose';
 import { Message, MessageDocument } from '../../entities/message.schema';
 import { Model } from 'mongoose';
+import { SocketService } from '../socket/socket.service';
 
 @WebSocketGateway({
   transports: ['websocket'],
@@ -21,13 +29,18 @@ import { Model } from 'mongoose';
     methods: ['GET', 'POST'],
   }
 })
-export class GatewayService {
+export class GatewayService implements OnGatewayInit {
   constructor(private messageService: MessageService, private roomService: RoomService,
+    private socketService: SocketService,
     @InjectModel(Message.name) private messageModel: Model<MessageDocument>) {
   }
-  
+
   @WebSocketServer()
   server: Server;
+
+  afterInit(server: Server) {
+    this.socketService.setServer(server);
+  }
   
   @SubscribeMessage('sendMessage')
   async sendMessage(@MessageBody() body: CreateMessageDto) {
@@ -99,8 +112,9 @@ export class GatewayService {
     if (message) {
       this.server.to(body.roomName).emit('getDeletedId', {
         id: message._id,
+        roomId: Number(message.roomId),
       });
-      if (lastMessage) {
+      if (lastMessage[0]) {
         this.server.emit('getLastMessage', {
           username: lastMessage[0].username,
           roomId: Number(lastMessage[0].roomId),
@@ -109,6 +123,7 @@ export class GatewayService {
           type: lastMessage[0].type
         });
       }
+      
     }
   }
   

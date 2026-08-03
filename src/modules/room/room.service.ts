@@ -2,11 +2,12 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Room } from '../../entities/room.entity';
-import { CreateRoomDto } from './dto/room.dto';
+import { CreateRoomDto, RoomType } from './dto/room.dto';
 import { UsersService } from '../users/users.service';
 import { InjectModel } from '@nestjs/mongoose';
 import { Message, MessageDocument } from '../../entities/message.schema';
 import { Model } from 'mongoose';
+import { SocketService } from '../socket/socket.service';
 
 export interface AllRooms extends Room {
   lastMessage: Message;
@@ -15,6 +16,7 @@ export interface AllRooms extends Room {
 @Injectable()
 export class RoomService {
   constructor(private usersService: UsersService, @InjectRepository(Room) private roomRepository: Repository<Room>,
+    private socketService: SocketService,
     @InjectModel(Message.name) private messageModel: Model<MessageDocument>) {
   }
   
@@ -171,15 +173,16 @@ export class RoomService {
     throw new ForbiddenException(`You don't have any permissions to edit this room`);
   }
   
-  async deleteRoom(request: any, id: number, ownerId: number) {
-    if (request.user.id === ownerId) {
-      const messages = await this.messageModel.find({roomId: id});
-      if (messages) {
-        for (const message of messages) {
-          await this.messageModel.findByIdAndDelete(message._id);
-        }
+  async deleteRoom(request: any, id: number, ownerId: number, roomType?: RoomType) {
+    if (request.user.id === ownerId || roomType && roomType === RoomType.DIRECT) {
+      const room = await this.roomRepository.findOne({where: {id}});
+      if (!room) {
+        throw new NotFoundException(`This room wasn't found`);
       }
-      return await this.roomRepository.delete(id);
+      await this.messageModel.deleteMany({roomId: id});
+      const result = await this.roomRepository.delete(id);
+      room.users.forEach(user => this.socketService.emitToUser(user.id, 'getDeletedRoom', {roomId: id}));
+      return result;
     }
     throw new ForbiddenException(`You don't have any permissions to delete this room`);
   }
