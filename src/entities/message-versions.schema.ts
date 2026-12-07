@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import { Message } from './message.schema';
+import { Message, MESSAGE_CHANGE_KINDS, MessageChangeKind } from './message.schema';
 
 export type MessageVersionDocument = HydratedDocument<MessageVersion>;
 
@@ -30,6 +30,11 @@ export class MessageVersion {
   @Prop({nullable: true})
   fileSize: string;
   
+  @Prop({type: String, enum: MESSAGE_CHANGE_KINDS, default: null})
+  changeKind: MessageChangeKind | null;
+  
 }
 
 export const MessageVersionSchema = SchemaFactory.createForClass(MessageVersion);
+
+MessageVersionSchema.index({messageId: 1, version: -1});

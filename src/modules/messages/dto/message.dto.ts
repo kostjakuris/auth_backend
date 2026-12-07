@@ -1,4 +1,7 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+
+export const MESSAGE_CHANGE_MODES = ['edit', 'replace'] as const;
+export type MessageChangeMode = typeof MESSAGE_CHANGE_MODES[number];
 
 export class CreateMessageDto {
   @IsNumber({}, {message: 'Room id must be a number'})
@@ -83,6 +86,10 @@ export class EditMessageDto {
   @IsString({message: 'File name must be a string'})
   @IsOptional()
   readonly fileName: string;
+  
+  @IsIn(MESSAGE_CHANGE_MODES, {message: 'Mode must be edit or replace'})
+  @IsOptional()
+  readonly mode?: MessageChangeMode;
 }
 
 export class GetMessagesDto {

@@ -74,7 +74,7 @@ export class GatewayService implements OnGatewayInit {
   @SubscribeMessage('editMessage')
   async editMessage(@MessageBody() body: EditMessageDto) {
     const message: any = await this.messageService.updateMessage(body.currentMessageId, body.messageUserId,
-      body.content, body.userId, body.ownerId, body.type, body.fileSize, body.fullPath, body.fileName
+      body.content, body.userId, body.ownerId, body.type, body.fileSize, body.fullPath, body.fileName, body.mode
     );
     const lastMessage = await this.messageModel.find({roomId: body.roomId}).sort({createdAt: -1}).limit(1);
 
@@ -89,6 +89,7 @@ export class GatewayService implements OnGatewayInit {
         fullPath: message.fullPath ?? null,
         type: message.type ?? null,
         isUpdated: message.isUpdated,
+        changeKind: message.changeKind ?? null,
         updatedAt: message.updatedAt
       });
     }
@@ -179,6 +180,7 @@ export class GatewayService implements OnGatewayInit {
         fullPath: updatedMessage.fullPath ?? null,
         type: updatedMessage.type ?? null,
         isUpdated: updatedMessage.isUpdated,
+        changeKind: updatedMessage.changeKind ?? null,
         updatedAt: updatedMessage.updatedAt
       });
     }
