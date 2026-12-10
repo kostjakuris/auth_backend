@@ -6,6 +6,7 @@ import { CreateRoomDto, RoomType } from './dto/room.dto';
 import { UsersService } from '../users/users.service';
 import { InjectModel } from '@nestjs/mongoose';
 import { Message, MessageDocument } from '../../entities/message.schema';
+import { MessageVersion, MessageVersionDocument } from '../../entities/message-versions.schema';
 import { Model } from 'mongoose';
 import { SocketService } from '../socket/socket.service';
 
@@ -17,7 +18,8 @@ export interface AllRooms extends Room {
 export class RoomService {
   constructor(private usersService: UsersService, @InjectRepository(Room) private roomRepository: Repository<Room>,
     private socketService: SocketService,
-    @InjectModel(Message.name) private messageModel: Model<MessageDocument>) {
+    @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
+    @InjectModel(MessageVersion.name) private messageVersionModel: Model<MessageVersionDocument>) {
   }
   
   async getAllRooms(id: number) {
@@ -140,8 +142,9 @@ export class RoomService {
   async createRoom(request: any, createRoomDto: CreateRoomDto) {
     const user = await this.usersService.findUserById(request.user.id);
     if (user) {
-      await this.roomRepository.save({...createRoomDto, users: [user]});
-      return {message: 'Room created successfully!'};
+      const room = await this.roomRepository.save({...createRoomDto, users: [user]});
+      // Only public fields: the saved entity also carries the full user records.
+      return {id: room.id, name: room.name, ownerId: room.ownerId, avatar: room.avatar};
     }
     throw new NotFoundException('This user was not found');
   }
@@ -178,6 +181,12 @@ export class RoomService {
       const room = await this.roomRepository.findOne({where: {id}});
       if (!room) {
         throw new NotFoundException(`This room wasn't found`);
+      }
+      // MongoDB has no cascade delete: versions point to messages only through messageId, so remove them first.
+      // messageId is stored as a string (see MessageService.createNewMessageVersion), hence map(String).
+      const messageIds = await this.messageModel.distinct('_id', {roomId: id});
+      if (messageIds.length) {
+        await this.messageVersionModel.deleteMany({messageId: {$in: messageIds.map(String)}});
       }
       await this.messageModel.deleteMany({roomId: id});
       const result = await this.roomRepository.delete(id);

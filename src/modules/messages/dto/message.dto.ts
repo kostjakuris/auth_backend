@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsMongoId, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export const MESSAGE_CHANGE_MODES = ['edit', 'replace'] as const;
 export type MessageChangeMode = typeof MESSAGE_CHANGE_MODES[number];
@@ -169,4 +169,8 @@ export class KickUserDto {
   @IsNumber({}, {message: 'User id must be a number'})
   @IsNotEmpty({message: 'User id is required'})
   readonly userId: number;
+}
+export class DeleteMessageVersionDto {
+  @IsMongoId({message: 'Version id must be a valid id'})
+  readonly versionId: string;
 }

@@ -1,14 +1,15 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Message, MessageChangeKind, MessageDocument } from '../../entities/message.schema';
 import { Model, Types } from 'mongoose';
 import { RoomService } from '../room/room.service';
 import { MessageVersion, MessageVersionDocument } from '../../entities/message-versions.schema';
 import { MessageChangeMode } from './dto/message.dto';
+import { SocketService } from '../socket/socket.service';
 
 @Injectable()
 export class MessageService {
-  constructor(private roomService: RoomService,
+  constructor(private roomService: RoomService, private socketService: SocketService,
     @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
     @InjectModel(MessageVersion.name) private messageVersionModel: Model<MessageVersionDocument>) {
   }
@@ -23,7 +24,6 @@ export class MessageService {
   
   async getAllMessageVersions(messageId: string) {
     const previousVersions = await this.messageVersionModel.find({messageId}).sort({version: -1}).skip(1);
-    console.log({ previousVersions });
     return previousVersions.reverse();
   }
   
@@ -105,7 +105,63 @@ export class MessageService {
     }
     throw new ForbiddenException(`You don't have any permissions to delete this message`);
   }
-  
+
+  /**
+   * Deletes one previous version of a message; the current version can't be deleted.
+   * When only the current version is left, the message stops being "updated": its history is cleared
+   * and the room gets `getUpdatedMessage`.
+   * Returns the version's file path if nothing else uses that file, so the client can delete it from storage.
+   */
+  async deleteMessageVersion(versionId: string, userId: number) {
+    const version = await this.messageVersionModel.findById(versionId).lean();
+    if (!version) {
+      throw new NotFoundException('This message version was not found');
+    }
+    // Stored as a string (see createNewMessageVersion), so queries below use the same form.
+    const messageId = String(version.messageId);
+    const message = await this.findCurrentMessage(messageId);
+    if (Number(message.userId) !== Number(userId)) {
+      throw new ForbiddenException(`You don't have any permissions to delete this message version`);
+    }
+    if (version.version === message.currentVersion) {
+      throw new BadRequestException('The current message version can not be deleted');
+    }
+
+    await this.messageVersionModel.deleteOne({_id: version._id});
+
+    const remainingVersions = await this.messageVersionModel.countDocuments({messageId});
+    if (remainingVersions <= 1) {
+      // Only the copy of the current content is left: drop it, so the next edit starts a fresh history.
+      await this.messageVersionModel.deleteMany({messageId});
+      const updatedMessage = await this.messageModel.findByIdAndUpdate(messageId,
+        {isUpdated: false, changeKind: null, currentVersion: 1},
+        {new: true}
+      );
+      if (updatedMessage) {
+        const room = await this.roomService.findCurrentRoom(String(updatedMessage.roomId));
+        this.socketService.emitToRoom(room.name, 'getUpdatedMessage', {
+          userId: updatedMessage.userId,
+          _id: updatedMessage._id,
+          message: updatedMessage.message,
+          fileName: updatedMessage.fileName ?? null,
+          fileSize: updatedMessage.fileSize ?? null,
+          fullPath: updatedMessage.fullPath ?? null,
+          type: updatedMessage.type ?? null,
+          isUpdated: updatedMessage.isUpdated,
+          changeKind: updatedMessage.changeKind ?? null,
+          updatedAt: (updatedMessage as any).updatedAt
+        });
+      }
+    }
+
+    // "Make this version current" copies a version, so its file can still back the message or another version.
+    const hasFile = version.type !== 'text' && !!version.fullPath;
+    const isFileStillUsed = hasFile && (version.fullPath === message.fullPath ||
+      !!(await this.messageVersionModel.exists({messageId, fullPath: version.fullPath})));
+
+    return {messageId, unusedFullPath: hasFile && !isFileStillUsed ? version.fullPath : null};
+  }
+
   async saveMessage(id: number, userId: number, content: string, username: string, type: string,
     fullPath: string | null = null, fileName: string | null = null, fileSize: string | null = null) {
     const room = await this.roomService.findCurrentRoom(String(id));
