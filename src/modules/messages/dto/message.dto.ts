@@ -132,29 +132,8 @@ export class ChangeCurrentVersionMessageDto {
 }
 
 export class DeleteMessageDto {
-  @IsString({message: 'Message id must be a string'})
-  @IsNotEmpty({message: 'Message id is required'})
+  @IsMongoId({message: 'Message id must be a valid id'})
   readonly messageId: string;
-  
-  @IsString({message: 'Room name must be a string'})
-  @IsNotEmpty({message: 'Room name is required'})
-  readonly roomName: string;
-  
-  @IsNumber({}, {message: 'Room id must be a number'})
-  @IsNotEmpty({message: 'Room id is required'})
-  readonly roomId: number;
-  
-  @IsNumber({}, {message: 'Owner id must be a number'})
-  @IsNotEmpty({message: 'Owner id is required'})
-  readonly ownerId: number;
-  
-  @IsNumber({}, {message: 'User id must be a number'})
-  @IsNotEmpty({message: 'User id is required'})
-  readonly userId: number;
-  
-  @IsString({message: 'Message user id must be a string'})
-  @IsNotEmpty({message: 'Message user id is required'})
-  readonly messageUserId: string;
 }
 
 export class KickUserDto {

@@ -95,15 +95,47 @@ export class MessageService {
     throw new ForbiddenException(`You don't have any permissions to update this message`);
   }
   
-  async deleteMessage(id: string, messageUserId: string, ownerId: number, userId: number) {
-    if (userId === Number(messageUserId) || userId === ownerId) {
-      const [, deletedMessage] = await Promise.all([
-        this.messageVersionModel.deleteMany({messageId: id}),
-        this.messageModel.findByIdAndDelete(id)
-      ]);
-      return deletedMessage;
+  /**
+   * Deletes a message with all its versions and notifies the room (`getDeletedId`) and everyone (`getLastMessage`).
+   * Allowed for the message author, and for the room owner outside direct rooms (same rule as the client UI).
+   * Returns the storage paths of the files of the message and all its versions, for the client to delete.
+   */
+  async deleteMessage(messageId: string, userId: number) {
+    const message = await this.findCurrentMessage(messageId);
+    const room = await this.roomService.findCurrentRoom(String(message.roomId));
+    const isAuthor = Number(userId) === Number(message.userId);
+    const isRoomAdmin = Number(userId) === Number(room.ownerId) && room.type !== 'direct';
+    if (!isAuthor && !isRoomAdmin) {
+      throw new ForbiddenException(`You don't have any permissions to delete this message`);
     }
-    throw new ForbiddenException(`You don't have any permissions to delete this message`);
+
+    // Collected before deleting. "Make this version current" copies a version, so paths repeat: hence the Set.
+    const versionPaths = await this.messageVersionModel.distinct('fullPath', {
+      messageId,
+      type: {$ne: 'text'},
+      fullPath: {$nin: [null, '']}
+    });
+    const messagePaths = message.type !== 'text' && message.fullPath ? [message.fullPath] : [];
+    const fullPaths = [...new Set([...messagePaths, ...versionPaths])];
+
+    await Promise.all([
+      this.messageVersionModel.deleteMany({messageId}),
+      this.messageModel.findByIdAndDelete(messageId)
+    ]);
+
+    this.socketService.emitToRoom(room.name, 'getDeletedId', {id: messageId, roomId: Number(message.roomId)});
+    const [lastMessage] = await this.messageModel.find({roomId: message.roomId}).sort({createdAt: -1}).limit(1);
+    if (lastMessage) {
+      this.socketService.emitToAll('getLastMessage', {
+        username: lastMessage.username,
+        roomId: Number(lastMessage.roomId),
+        message: lastMessage.message,
+        fileName: lastMessage.fileName,
+        type: lastMessage.type
+      });
+    }
+
+    return {messageId, fullPaths};
   }
 
   /**

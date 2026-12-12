@@ -16,4 +16,8 @@ export class SocketService {
   emitToRoom(roomName: string, event: string, payload: any) {
     this.server.to(roomName).emit(event, payload);
   }
+
+  emitToAll(event: string, payload: any) {
+    this.server.emit(event, payload);
+  }
 }

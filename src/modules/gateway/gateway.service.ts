@@ -11,7 +11,6 @@ import { MessageService } from '../messages/message.service';
 import {
   ChangeCurrentVersionMessageDto,
   CreateMessageDto,
-  DeleteMessageDto,
   EditMessageDto,
   KickUserDto
 } from '../messages/dto/message.dto';
@@ -101,30 +100,6 @@ export class GatewayService implements OnGatewayInit {
         fileName: lastMessage[0].fileName,
         type: lastMessage[0].type
       });
-    }
-  }
-  
-  @SubscribeMessage('deleteMessage')
-  async deleteMessage(@MessageBody() body: DeleteMessageDto) {
-    const message: any = await this.messageService.deleteMessage(body.messageId, body.messageUserId, body.ownerId,
-      body.userId
-    );
-    const lastMessage = await this.messageModel.find({roomId: body.roomId}).sort({createdAt: -1}).limit(1);
-    if (message) {
-      this.server.to(body.roomName).emit('getDeletedId', {
-        id: message._id,
-        roomId: Number(message.roomId),
-      });
-      if (lastMessage[0]) {
-        this.server.emit('getLastMessage', {
-          username: lastMessage[0].username,
-          roomId: Number(lastMessage[0].roomId),
-          message: lastMessage[0].message,
-          fileName: lastMessage[0].fileName,
-          type: lastMessage[0].type
-        });
-      }
-      
     }
   }
   
